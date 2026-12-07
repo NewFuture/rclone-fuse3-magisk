@@ -4,6 +4,27 @@ set -a && . "${RCLONEDIR:-/data/adb/modules/rclone}/env" && set +a
 
 [ -n "$RCLONE_RC" ] && unset RCLONE_RC
 
-rclone rcd \
+# rclone v1.76 移除了 `rcd --rc-web-gui`（会直接 CRITICAL 退出），GUI 改用独立的 `rclone gui` 命令，
+# 且 GUI 资源已内嵌在二进制里。旧的 `--rc-web-gui` 保持兼容，供降级场景使用。
+if rclone gui --help >/dev/null 2>&1; then
+  GUI_ADDR="${RCLONE_GUI_ADDR:-${RCLONE_RC_ADDR:-:5572}}"
+  API_ADDR="${RCLONE_API_ADDR:-:${RCLONE_API_PORT:-5573}}"
+
+  # RCLONE_RC_ADDR 留在环境里会干扰 API 监听端口，取完值就清掉
+  unset RCLONE_RC_ADDR
+
+  AUTH_ARGS="--no-auth"
+  [ -n "$RCLONE_RC_HTPASSWD" ] && [ -f "$RCLONE_RC_HTPASSWD" ] && AUTH_ARGS="--rc-htpasswd=$RCLONE_RC_HTPASSWD"
+
+  exec rclone gui \
+    --addr "$GUI_ADDR" \
+    --api-addr "$API_ADDR" \
+    --no-open-browser \
+    --rc-allow-origin '*' \
+    $AUTH_ARGS \
+    "$@"
+fi
+
+exec rclone rcd \
   --rc-web-gui \
   "$@"
